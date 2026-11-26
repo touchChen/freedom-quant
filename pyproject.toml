@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "freedom-quant"
+version = "0.1.0"
+description = "A-share investment research and quantitative analysis toolkit"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = ["pandas>=2.1", "numpy>=1.26", "typer>=0.12", "rich>=13.7", "pydantic-settings>=2.2"]
+
+[project.optional-dependencies]
+data = ["akshare>=1.14"]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.5"]
+
+[project.scripts]
+freedomquant = "freedomquant.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/freedomquant"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
