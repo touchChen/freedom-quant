@@ -1,0 +1,82 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python: 当前文件",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "justMyCode": false
+        },
+        {
+            "name": "Pytest: 全部测试",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": [
+                "tests",
+                "-v"
+            ],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "justMyCode": false
+        },
+        {
+            "name": "CLI: fundamentals（示例数据）",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "freedomquant.cli",
+            "args": [
+                "fundamentals",
+                "data/sample_financials.csv"
+            ],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "CLI: backtest（示例数据）",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "freedomquant.cli",
+            "args": [
+                "backtest",
+                "data/sample_prices.csv",
+                "--fast",
+                "2",
+                "--slow",
+                "4"
+            ],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "CLI: 手动输入参数",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "freedomquant.cli",
+            "args": [
+                "${command:pickArgs}"
+            ],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "CLI: history 600519",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "freedomquant.cli",
+            "args": [
+                "history",
+                "600519",
+                "--start",
+                "20240101",
+                "--end",
+                "20241231"
+            ],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

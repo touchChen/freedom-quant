@@ -10,10 +10,15 @@ def screen_stocks(
     max_debt_to_assets: float | None = None,
     min_revenue_growth: float | None = None,
 ) -> pd.DataFrame:
-    """Filter normalized stock-level fundamentals; ratios use decimals."""
+    """Filter normalized fundamentals (calculate_ratios output); ratios use decimals.
+
+    ``min_roe`` tests the ``roe_simple`` column produced by ``calculate_ratios``;
+    ``min_revenue_growth`` requires ``revenue_growth`` from ``add_revenue_growth``.
+    Rows with NaN in a filtered column never pass.
+    """
     result = fundamentals.copy()
     filters = [
-        ("roe", min_roe, lambda s, v: s >= v, "min_roe"),
+        ("roe_simple", min_roe, lambda s, v: s >= v, "min_roe"),
         ("debt_to_assets", max_debt_to_assets, lambda s, v: s <= v, "max_debt_to_assets"),
         ("revenue_growth", min_revenue_growth, lambda s, v: s >= v, "min_revenue_growth"),
     ]

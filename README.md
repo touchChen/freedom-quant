@@ -8,7 +8,7 @@ FreedomQuant（财务自由量化研究）是一个面向中国 A 股市场的 P
 
 ## 当前版本
 
-MVP 起步版本包含：
+MVP(Minimum Viable Product) 起步版本包含：
 - AkShare 行情数据适配器（按需安装）
 - 日线历史行情获取
 - 常用财务指标计算（ROE、净利率、资产负债率）
@@ -44,9 +44,15 @@ freedomquant history 600519 --start 20240101 --end 20241231 --output data/raw/60
 # 计算基础财务指标
 freedomquant fundamentals data/sample_financials.csv
 
+# 财务阈值筛选(小数口径,0.15 即 15%)
+freedomquant screen data/sample_financials.csv --min-roe 0.10 --max-debt-to-assets 0.6
+
 # 运行均线策略示例
 freedomquant backtest data/sample_prices.csv --fast 2 --slow 4
 ```
+
+> 数据源说明:行情与财务数据默认走东方财富,被限流时自动回退腾讯/新浪
+> (日线:东财 → 腾讯 → 新浪;报表:东财 → 新浪),列名与单位已统一归一化。
 
 ## 项目结构
 

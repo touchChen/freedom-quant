@@ -1,0 +1,34 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "pytest",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/python -m pytest",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ruff check",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/ruff check .",
+            "problemMatcher": []
+        },
+        {
+            "label": "ruff format",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/ruff format .",
+            "problemMatcher": []
+        },
+        {
+            "label": "CI 检查（ruff + pytest）",
+            "type": "shell",
+            "command": "${workspaceFolder}/.venv/bin/ruff check . && ${workspaceFolder}/.venv/bin/python -m pytest",
+            "group": "build",
+            "problemMatcher": []
+        }
+    ]
+}

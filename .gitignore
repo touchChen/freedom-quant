@@ -1,17 +1,27 @@
+# Python 虚拟环境
+.venv/
+venv/
+
+# 环境配置
+.env
+.env.*
+!.env.example
+
+# Python 缓存
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-.venv/
-venv/
-.env
+
+# 数据文件
 data/raw/*
 data/processed/*
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-.ipynb_checkpoints/
-.DS_Store
-.idea/
-.vscode/
+data/cache/*
+
+# 日志
+logs/*
+
+# 回测报告
+reports/*
+
+# 模型文件
+models/*
