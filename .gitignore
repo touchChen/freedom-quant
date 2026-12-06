@@ -25,3 +25,6 @@ reports/*
 
 # 模型文件
 models/*
+
+# csv 文件
+*.csv

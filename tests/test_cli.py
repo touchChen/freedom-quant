@@ -4,6 +4,8 @@ monkeypatch 替换 AkShareProvider 的方法,验证参数解析与数据源选�
 不发真实网络请求(真实链路已有手工端到端验证)。
 """
 
+import re
+
 import pandas as pd
 from typer.testing import CliRunner
 
@@ -11,6 +13,12 @@ from freedomquant.cli import app
 from freedomquant.data.akshare_provider import AkShareProvider
 
 runner = CliRunner()
+
+
+def strip_ansi(text: str) -> str:
+    """剥离 ANSI 颜色码:CI 里 Typer 检测到 GITHUB_ACTIONS 会强制彩色输出,把 --symbol 等词拆开。"""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
 
 # fundamentals 所需的归一化财务数据(含 calculate_ratios 的 5 个必需列)
 FINANCIALS = pd.DataFrame(
@@ -67,7 +75,7 @@ def test_fundamentals_needs_source():
     """两个数据源都不给 → 拒绝。"""
     result = runner.invoke(app, ["fundamentals"])
     assert result.exit_code != 0
-    assert "provide either a CSV path or --symbol" in result.output
+    assert "provide either a CSV path or --symbol" in strip_ansi(result.output)
 
 
 def test_fundamentals_rejects_both_sources(tmp_path):
@@ -168,7 +176,7 @@ def test_screen_empty_result_exits_nonzero(tmp_path, monkeypatch):
 def test_screen_needs_source():
     result = runner.invoke(app, ["screen", "--min-roe", "0.1"])
     assert result.exit_code != 0
-    assert "provide either a CSV path or --symbol" in result.output
+    assert "provide either a CSV path or --symbol" in strip_ansi(result.output)
 
 
 # -------------------------------------------------------------------------- --
@@ -208,7 +216,7 @@ def test_backtest_symbol_requires_dates(monkeypatch):
     monkeypatch.setattr(AkShareProvider, "daily_history", lambda self, s, a, b: PRICES.copy())
     result = runner.invoke(app, ["backtest", "-s", "600031"])
     assert result.exit_code != 0
-    assert "--start and --end are required" in result.output
+    assert "--start and --end are required" in strip_ansi(result.output)
 
 
 def test_backtest_csv_mode(tmp_path):
