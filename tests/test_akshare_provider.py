@@ -187,7 +187,15 @@ def test_daily_prefers_eastmoney(monkeypatch):
     assert tx_calls == []  # 首选源成功,不应触碰备用源
     assert list(result["close"]) == [13.76, 13.63]
     assert list(result.columns) == [
-        "date", "open", "close", "high", "low", "volume", "amount", "change_pct", "turnover_rate",
+        "date",
+        "open",
+        "close",
+        "high",
+        "low",
+        "volume",
+        "amount",
+        "change_pct",
+        "turnover_rate",
     ]
 
 
@@ -243,6 +251,19 @@ def test_daily_aggregates_all_errors(monkeypatch):
     assert "所有日线数据源均失败" in message
     for label in ("东方财富", "腾讯", "新浪"):
         assert label in message
+
+
+def test_daily_history_adjust_passthrough(monkeypatch):
+    """默认必须保持前复权(回测口径);显式 adjust="" 供股息率等场景取真实价。"""
+    seen = []
+    fake_ak = SimpleNamespace(
+        stock_zh_a_hist_em=lambda **kw: seen.append(kw["adjust"]) or _fake_em_daily(),
+    )
+    monkeypatch.setitem(__import__("sys").modules, "akshare", fake_ak)
+    provider = AkShareProvider()
+    provider.daily_history("600031", "20240101", "20240131")
+    provider.daily_history("600031", "20240101", "20240131", adjust="")
+    assert seen == ["qfq", ""]
 
 
 def test_daily_all_sources_empty_returns_empty_frame(monkeypatch):
@@ -311,6 +332,18 @@ def test_financials_sina_feeds_calculate_ratios(monkeypatch):
     assert ratios.loc[0, "debt_to_assets"] == pytest.approx(800.0 / 3000.0)
 
 
+def test_financials_limit_zero_keeps_all(monkeypatch):
+    """limit<=0 表示全部报告期,不做 head 截断。"""
+    provider = _install(
+        monkeypatch,
+        stock_profit_sheet_by_report_em=_boom("东财限流"),
+        stock_balance_sheet_by_report_em=_boom("东财限流"),
+        stock_financial_report_sina=_fake_sina_report,
+    )
+    assert len(provider.financials("600031", limit=0)) == 2
+    assert len(provider.financials("600031", limit=1)) == 1
+
+
 def test_financials_sina_equity_alias_fallback(monkeypatch):
     """利润表/资产负债表只有合计口径时,退而使用含少数股东的权益。"""
 
@@ -331,3 +364,155 @@ def test_financials_sina_equity_alias_fallback(monkeypatch):
     result = provider.financials("600031")
     assert result.loc[0, "total_equity"] == pytest.approx(2300.0)
     assert result.loc[0, "net_profit"] == pytest.approx(710.0)  # 回退到"净利润"
+
+
+def test_market_snapshot_wraps_low_level_error(monkeypatch):
+    """底层非 RuntimeError 异常(限流断连等)必须包装成 RuntimeError,供 CLI 统一捕获."""
+
+    def bad(**kwargs):
+        raise ConnectionError("东财 push2 服务器断开了连接")
+
+    provider = _install(monkeypatch, stock_zh_a_spot_em=bad)
+    with pytest.raises(RuntimeError, match="东财现货快照"):
+        provider.market_snapshot()
+
+
+def test_trading_calendar_normalized(monkeypatch):
+    fake_ak = SimpleNamespace(
+        tool_trade_date_hist_sina=lambda: pd.DataFrame(
+            {"trade_date": ["2026-12-11", "2026-12-10", "2026-12-10", None]}
+        )
+    )
+    monkeypatch.setitem(__import__("sys").modules, "akshare", fake_ak)
+    result = AkShareProvider().trading_calendar()
+    # 去重 + 升序 + YYYY-MM-DD;无效日期剔除;is_trading_day 恒为 1
+    assert list(result["date"]) == ["2026-12-10", "2026-12-11"]
+    assert (result["is_trading_day"] == 1).all()
+
+
+def test_trading_calendar_empty_raises(monkeypatch):
+    fake_ak = SimpleNamespace(tool_trade_date_hist_sina=lambda: pd.DataFrame())
+    monkeypatch.setitem(__import__("sys").modules, "akshare", fake_ak)
+    with pytest.raises(RuntimeError, match="交易日历返回为空"):
+        AkShareProvider().trading_calendar()
+
+
+def test_trading_calendar_new_api_name(monkeypatch):
+    # 新版 akshare 更名后的接口优先;旧名不存在也能工作
+    fake_ak = SimpleNamespace(
+        calendar_trade_date_hist_sina=lambda: pd.DataFrame({"trade_date": ["2026-12-11"]})
+    )
+    monkeypatch.setitem(__import__("sys").modules, "akshare", fake_ak)
+    result = AkShareProvider().trading_calendar()
+    assert list(result["date"]) == ["2026-12-11"]
+
+
+def test_earnings_cross_section_undisclosed_period(monkeypatch):
+    # 未披露报告期:东财返回 result=None,akshare 抛 TypeError → 归一化为空表
+    def fetch(date):
+        raise TypeError("'NoneType' object is not subscriptable")
+
+    fake_ak = SimpleNamespace(stock_yjbb_em=fetch)
+    monkeypatch.setitem(__import__("sys").modules, "akshare", fake_ak)
+    result = AkShareProvider().earnings_cross_section("20261231")
+    assert result.empty
+
+
+# ---- push2 限流熔断:冷却期内跳过东财,直走回退源 ----
+
+
+@pytest.fixture(autouse=True)
+def reset_em_cooldown(monkeypatch):
+    """每个用例前后隔离 push2 冷却状态,避免跨用例污染。"""
+    import freedomquant.data.akshare_provider as module
+
+    monkeypatch.setattr(module, "_em_cooldown_until", 0.0)
+    return module
+
+
+def test_daily_skips_em_during_cooldown(monkeypatch, reset_em_cooldown):
+    import time as time_module
+
+    reset_em_cooldown._em_cooldown_until = time_module.time() + 600
+
+    def em_must_not_be_called(**kwargs):
+        raise AssertionError("冷却期内不应触碰东财 push2")
+
+    fake_ak = SimpleNamespace(
+        stock_zh_a_hist_em=em_must_not_be_called,
+        stock_zh_a_hist_tx=lambda **kwargs: pd.DataFrame(
+            {
+                "date": ["2026-12-10"],
+                "open": [10.0],
+                "close": [10.0],
+                "high": [10.0],
+                "low": [10.0],
+                "volume": [100000.0],
+                "amount": [1e6],
+                "turnover": [0.01],
+            }
+        ),
+    )
+    monkeypatch.setitem(__import__("sys").modules, "akshare", fake_ak)
+    result = AkShareProvider().daily_history("600031", "20261201", "20261211", adjust="")
+    assert len(result) == 1
+
+
+def test_daily_rate_limit_opens_cooldown(monkeypatch, reset_em_cooldown):
+    def em_limited(**kwargs):
+        raise RuntimeError("东方财富 push2 行情服务器断开了连接,当前 IP 被临时限流")
+
+    fake_ak = SimpleNamespace(
+        stock_zh_a_hist_em=em_limited,
+        stock_zh_a_hist_tx=lambda **kwargs: pd.DataFrame(
+            {
+                "date": ["2026-12-10"],
+                "open": [10.0],
+                "close": [10.0],
+                "high": [10.0],
+                "low": [10.0],
+                "volume": [100000.0],
+                "amount": [1e6],
+                "turnover": [0.01],
+            }
+        ),
+    )
+    monkeypatch.setitem(__import__("sys").modules, "akshare", fake_ak)
+    result = AkShareProvider().daily_history("600031", "20261201", "20261211", adjust="")
+    assert len(result) == 1
+    assert reset_em_cooldown._em_blocked()  # 限流异常已开启冷却
+
+
+def test_snapshot_fails_fast_during_cooldown(monkeypatch, reset_em_cooldown):
+    import time as time_module
+
+    reset_em_cooldown._em_cooldown_until = time_module.time() + 600
+
+    def spot_must_not_be_called():
+        raise AssertionError("冷却期内不应触碰东财 push2")
+
+    fake_ak = SimpleNamespace(stock_zh_a_spot_em=spot_must_not_be_called)
+    monkeypatch.setitem(__import__("sys").modules, "akshare", fake_ak)
+    with pytest.raises(RuntimeError, match="冷却中"):
+        AkShareProvider().market_snapshot()
+
+
+def test_daily_sources_subset(monkeypatch):
+    """sources 指定子集/顺序:只走腾讯,不触碰东财。"""
+    em_calls = []
+    provider = _install(
+        monkeypatch,
+        stock_zh_a_hist_em=lambda **kw: em_calls.append(kw) or _fake_em_daily(),
+        stock_zh_a_hist_tx=lambda **kw: _fake_tx_daily(),
+    )
+    result = provider.daily_history("600031", "20240101", "20240131", sources=("tx",))
+    assert em_calls == []
+    assert list(result["close"]) == [12.69, 12.56]
+
+
+def test_daily_sources_validation(monkeypatch):
+    provider = _install(monkeypatch, stock_zh_a_hist_tx=lambda **kw: _fake_tx_daily())
+    with pytest.raises(ValueError):
+        provider.daily_history("600031", "20240101", "20240131", sources=())
+    with pytest.raises(ValueError):
+        provider.daily_history("600031", "20240101", "20240131", sources=("bad",))

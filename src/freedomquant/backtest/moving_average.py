@@ -1,33 +1,62 @@
+"""双均线策略:信号生成薄封装,交易约束统一走 backtest.engine.
+
+执行语义(T+1、成本、涨跌停/停牌)见 engine 模块文档;本文件只保留
+均线信号本身,确保策略逻辑与撮合逻辑解耦、可被其他策略复用同一引擎。
+"""
+
 from __future__ import annotations
 
 import pandas as pd
 
+from freedomquant.backtest.engine import prepare_prices, simulate
+
 
 def run_moving_average_backtest(
-    prices: pd.DataFrame, *, fast_window: int = 20, slow_window: int = 60
+    prices: pd.DataFrame,
+    *,
+    fast_window: int = 20,
+    slow_window: int = 60,
+    commission_rate: float = 0.0,
+    stamp_duty_rate: float = 0.0,
+    slippage_rate: float = 0.0,
+    price_limit_pct: float | None = None,
 ) -> pd.DataFrame:
-    """Illustrative long/cash moving-average backtest.
+    """Long/cash moving-average backtest with optional A-share trading frictions.
 
-    Requires date and close columns. Signals are shifted one day to avoid
-    same-close look-ahead. Fees, slippage, suspensions, price limits and
-    corporate actions are not modeled.
+    Requires date and close; the position derived from the MA cross executes the
+    same day at close but only starts earning the next day (no same-close
+    look-ahead). Suspension, price-limit and cost semantics are documented in
+    ``backtest.engine.simulate``; defaults (zero costs, no limit) reproduce the
+    frictionless model. Delisting and survivorship bias are still not modeled.
     """
     if fast_window < 1 or slow_window < 2 or fast_window >= slow_window:
         raise ValueError("Require 1 <= fast_window < slow_window")
-    missing = {"date", "close"} - set(prices.columns)
-    if missing:
-        raise ValueError(f"Missing required columns: {', '.join(sorted(missing))}")
 
-    result = prices[["date", "close"]].copy()
-    result["date"] = pd.to_datetime(result["date"])
-    result["close"] = pd.to_numeric(result["close"], errors="coerce")
-    result = result.dropna(subset=["date", "close"]).sort_values("date").reset_index(drop=True)
-    result["fast_ma"] = result["close"].rolling(fast_window, min_periods=fast_window).mean()
-    result["slow_ma"] = result["close"].rolling(slow_window, min_periods=slow_window).mean()
-    result["signal"] = (result["fast_ma"] > result["slow_ma"]).astype(float)
-    result["position"] = result["signal"].shift(1).fillna(0.0)
-    result["daily_return"] = result["close"].pct_change().fillna(0.0)
-    result["strategy_return"] = result["position"] * result["daily_return"]
-    result["benchmark_equity"] = (1 + result["daily_return"]).cumprod()
-    result["strategy_equity"] = (1 + result["strategy_return"]).cumprod()
-    return result
+    frame = prepare_prices(prices)
+    frame["fast_ma"] = frame["close"].rolling(fast_window, min_periods=fast_window).mean()
+    frame["slow_ma"] = frame["close"].rolling(slow_window, min_periods=slow_window).mean()
+    signal = (frame["fast_ma"] > frame["slow_ma"]).astype(float)
+
+    result = simulate(
+        frame,
+        signal,
+        commission_rate=commission_rate,
+        stamp_duty_rate=stamp_duty_rate,
+        slippage_rate=slippage_rate,
+        price_limit_pct=price_limit_pct,
+    )
+    ordered = [
+        "date",
+        "close",
+        "fast_ma",
+        "slow_ma",
+        "signal",
+        "trade",
+        "cost",
+        "position",
+        "daily_return",
+        "strategy_return",
+        "benchmark_equity",
+        "strategy_equity",
+    ]
+    return result[ordered]

@@ -11,11 +11,14 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.coverage
+.ruff_cache/
 
 # 数据文件
 data/raw/*
 data/processed/*
 data/cache/*
+data/backtest/*
 
 # 日志
 logs/*
@@ -28,3 +31,8 @@ models/*
 
 # csv 文件
 *.csv
+
+
+# 前端
+web/node_modules/
+web/dist/
